@@ -12,7 +12,7 @@ int main(void)
 
     while (1)
     {
-        if (GPIOC->IDR & 0x2000)// check 13th bit odr IDR is 1
+        if (!(GPIOC->IDR & 0x2000))// check 13th bit odr IDR is 1
         {
             GPIOA->BSRR = 0x00200000; //BSRR = Bit Set/Reset Register.
         }
