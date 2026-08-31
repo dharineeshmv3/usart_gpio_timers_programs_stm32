@@ -1,0 +1,359 @@
+/*
+------------------------------------------------------
+MASTER BOARD
+USART1 TRANSMITTER
+
+PA9  -> USART1_TX
+PA10 -> USART1_RX
+
+PC13 -> USER PUSH BUTTONAC
+
+TIM2 -> Hardware Timer for button debounce
+------------------------------------------------------
+*/
+
+#include "stm32f4xx.h"
+
+void USART1_init(void);
+void USART1_write(char ch);
+void USART1_sendString(char *str);
+
+void GPIO_Button_Init(void);
+
+void TIM2_init(void);
+void TIM2_delay_20ms(void);
+
+int count = 0;
+
+
+/************************************************
+MAIN
+************************************************/
+
+int main(void)
+{
+    USART1_init();
+
+    GPIO_Button_Init();
+
+    TIM2_init();
+
+    while(1)
+    {
+        /*
+        -----------------------------------------
+        Check USER button
+
+        PC13 = 0 when button is pressed
+        -----------------------------------------
+        */
+
+        if((GPIOC->IDR & 0x00002000) == 0)
+        {
+            /*
+            -------------------------------------
+            20 ms hardware debounce
+            -------------------------------------
+            */
+
+            TIM2_delay_20ms();
+
+
+            /*
+            -------------------------------------
+            Check button again
+            -------------------------------------
+            */
+
+            if((GPIOC->IDR & 0x00002000) == 0)
+            {
+                /*
+                Increment button count
+                */
+
+                count++;
+
+
+                /*
+                ---------------------------------
+                Odd count
+                ---------------------------------
+                */
+
+                if(count % 2)
+                {
+                    USART1_sendString("TURN LED ON1");
+                }
+
+
+                /*
+                ---------------------------------
+                Even count
+                ---------------------------------
+                */
+
+                else
+                {
+                    USART1_sendString("TURN LED ON2");
+                }
+
+
+                /*
+                ---------------------------------
+                Wait for button release
+                ---------------------------------
+                */
+
+                while((GPIOC->IDR & 0x00002000) == 0);
+            }
+        }
+    }
+}
+
+
+/************************************************
+USART1 INITIALIZATION
+
+PA9  = USART1_TX
+PA10 = USART1_RX
+************************************************/
+
+void USART1_init(void)
+{
+    /*
+    Enable GPIOA clock
+    */
+
+    RCC->AHB1ENR |= 0x00000001;
+
+
+    /*
+    Enable USART1 clock
+    */
+
+    RCC->APB2ENR |= 0x00000010;
+
+
+    /*
+    ---------------------------------------------
+    PA9 = USART1_TX
+    ---------------------------------------------
+    */
+
+    GPIOA->AFR[1] &= ~0x000000F0;
+    GPIOA->AFR[1] |=  0x00000070;
+
+    GPIOA->MODER &= ~0x000C0000;
+    GPIOA->MODER |=  0x00080000;
+
+
+    /*
+    ---------------------------------------------
+    PA10 = USART1_RX
+    ---------------------------------------------
+    */
+
+    GPIOA->AFR[1] &= ~0x00000F00;
+    GPIOA->AFR[1] |=  0x00000700;
+
+    GPIOA->MODER &= ~0x00300000;
+    GPIOA->MODER |=  0x00200000;
+
+
+    /*
+    ---------------------------------------------
+    USART Configuration
+    ---------------------------------------------
+    */
+
+    USART1->BRR = 0x0683;       /* 9600 baud @16 MHz */
+
+    USART1->CR1 = 0x0008;       /* TE = 1 */
+
+    USART1->CR1 |= 0x0004;      /* RE = 1 */
+
+    USART1->CR2 = 0x0000;       /* 1 Stop Bit */
+
+    USART1->CR3 = 0x0000;       /* No Flow Control */
+
+    USART1->CR1 |= 0x2000;       /* USART Enable */
+}
+
+
+/************************************************
+BUTTON INITIALIZATION
+
+PC13 = USER BUTTON
+************************************************/
+
+void GPIO_Button_Init(void)
+{
+    /*
+    Enable GPIOC clock
+    */
+
+    RCC->AHB1ENR |= 0x00000004;
+
+
+    /*
+    PC13 = Input
+
+    MODER[27:26] = 00
+    */
+
+    GPIOC->MODER &= ~0x0C000000;
+}
+
+
+/************************************************
+USART1 WRITE
+************************************************/
+
+void USART1_write(char ch)
+{
+    /*
+    TXE = bit 7
+    */
+
+    while(!(USART1->SR & 0x00000080));
+
+    USART1->DR = ch;
+}
+
+
+/************************************************
+SEND STRING
+************************************************/
+
+void USART1_sendString(char *str)
+{
+    while(*str)
+    {
+        USART1_write(*str);
+
+        str++;
+    }
+}
+
+
+/************************************************
+TIM2 INITIALIZATION
+
+TIM2 clock = 16 MHz
+
+PSC = 15999
+
+16 MHz / 16000 = 1 kHz
+
+1 count = 1 ms
+************************************************/
+
+void TIM2_init(void)
+{
+    /*
+    Enable TIM2 clock
+    */
+
+    RCC->APB1ENR |= 0x00000001;
+
+
+    /*
+    Stop TIM2
+    */
+
+    TIM2->CR1 = 0x00000000;
+
+
+    /*
+    Prescaler = 15999
+
+    15999 = 0x3E7F
+    */
+
+    TIM2->PSC = 0x00003E7F;
+
+
+    /*
+    20 ms
+
+    20 counts
+
+    ARR = 19
+
+    19 = 0x0013
+    */
+
+    TIM2->ARR = 0x00000013;
+
+
+    /*
+    Generate update event
+    */
+
+    TIM2->EGR = 0x00000001;
+
+
+    /*
+    Clear status register
+    */
+
+    TIM2->SR = 0x00000000;
+}
+
+
+/************************************************
+TIM2 DELAY 20 ms
+
+Hardware timer used for button debounce
+************************************************/
+
+void TIM2_delay_20ms(void)
+{
+    /*
+    Stop timer
+    */
+
+    TIM2->CR1 = 0x00000000;
+
+
+    /*
+    Reset counter
+    */
+
+    TIM2->CNT = 0x00000000;
+
+
+    /*
+    Clear update flag
+    */
+
+    TIM2->SR = 0x00000000;
+
+
+    /*
+    Start timer
+    */
+
+    TIM2->CR1 = 0x00000001;
+
+
+    /*
+    Wait until 20 ms is completed
+    */
+
+    while(!(TIM2->SR & 0x00000001));
+
+
+    /*
+    Stop timer
+    */
+
+    TIM2->CR1 = 0x00000000;
+
+
+    /*
+    Clear update flag
+    */
+
+    TIM2->SR = 0x00000000;
+}

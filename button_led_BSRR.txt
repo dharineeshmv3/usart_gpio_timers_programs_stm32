@@ -1,0 +1,25 @@
+#include "stm32f4xx.h"
+
+int main(void)
+{
+    RCC->AHB1ENR |= 0x04;      // Enable GPIOC clock
+    RCC->AHB1ENR |= 0x01;      // Enable GPIOA clock
+
+    GPIOA->MODER &= ~0x00000C00; //PA5
+    GPIOA->MODER |=  0x00000400;
+
+    GPIOC->MODER &= ~0x0C000000; // user button is connected to PC13
+
+    while (1)
+    {
+        if (GPIOC->IDR & 0x2000)// check 13th bit odr IDR is 1
+        {
+            GPIOA->BSRR = 0x00200000; //BSRR = Bit Set/Reset Register.
+        }
+        else
+        {
+            GPIOA->BSRR = 0x00000020;
+        }
+    }
+}
+

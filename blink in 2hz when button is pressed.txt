@@ -1,0 +1,64 @@
+//blink in 2hz when button is pressed with timer
+#include "stm32f4xx.h"
+
+void TIM2_Init(void)
+{
+	TIM2->CR1 &= ~(1 << 0);
+    RCC->AHB1ENR |= (1 << 0);
+
+    GPIOA->MODER &= ~(3 << 10);
+    GPIOA->MODER |=  (1 << 10);
+
+    RCC->APB1ENR |= (1 << 0);
+
+    TIM2->PSC = 15999;
+    TIM2->ARR = 499;
+
+
+    TIM2->SR &= ~(1 << 0);
+
+
+}
+void gpioA_config(void){
+	RCC->AHB1ENR |= 0x04;      // Enable GPIOC clock
+	    RCC->AHB1ENR |= 0x01;      // Enable GPIOA clock
+
+	    GPIOA->MODER &= ~0x00000C00; //PA5
+	    GPIOA->MODER |=  0x00000400;
+
+	    GPIOC->MODER &= ~0x0C000000; // user button is connected to PC13
+
+
+}
+void TIM2_poll(void)
+{
+    /* Did TIM2 reach ARR? */
+
+    if(TIM2->SR & 0x00000001)
+    {
+        /* Clear update flag */
+
+        TIM2->SR &= ~0x00000001;
+
+        /* Toggle PA5 */
+
+        GPIOA->ODR ^= 0x00000020;
+    }
+}
+
+int main(void)
+{
+    TIM2_Init();
+    gpioA_config();
+
+    while (1)
+    {
+       if(GPIOC->IDR&(0x01<<13)){
+    	   GPIOA->ODR=0X00;
+       }
+       else{
+    	   TIM2->CR1 |= (1 << 0);
+    	   TIM2_poll();
+       }
+    }
+}

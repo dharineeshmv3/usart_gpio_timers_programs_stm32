@@ -1,0 +1,455 @@
+#include "stm32f4xx.h"
+
+/* USART */
+void USART1_init(void);
+void USART2_init(void);
+char USART1_read(void);
+int  USART1_available(void);
+
+void USART2_write(char ch);
+void USART2_sendString(char *str);
+
+/* GPIO */
+void GPIO_LED_Init(void);
+
+/* Timer */
+void TIM2_init(void);
+void TIM2_set_1s(void);
+void TIM2_set_2s(void);
+void TIM2_poll(void);
+
+
+/************************************************************
+MAIN
+************************************************************/
+
+int main(void)
+{
+    char msg[13];
+    int i = 0;
+
+    /* Initialize USART1 for Master */
+    USART1_init();
+
+    /* Initialize USART2 for PC console */
+    USART2_init();
+
+    /* Initialize onboard LED */
+    GPIO_LED_Init();
+
+    /* Initialize TIM2 */
+    TIM2_init();
+
+    while(1)
+    {
+        /****************************************************
+        CHECK TIMER
+
+        Poll TIM2 instead of using TIM2_IRQHandler()
+        ****************************************************/
+
+        TIM2_poll();
+
+
+        /****************************************************
+        CHECK USART1
+
+        Unlike the old code, we DON'T wait here.
+
+        We only read USART1 when a character has arrived.
+        ****************************************************/
+
+        if(USART1_available())
+        {
+            msg[i] = USART1_read();
+
+            i++;
+
+            /************************************************
+            We received 12 characters
+            ************************************************/
+
+            if(i == 12)
+            {
+                msg[12] = '\0';
+
+                /********************************************
+                Display received message on PC console
+                ********************************************/
+
+                USART2_sendString(msg);
+
+                USART2_write('\r');
+                USART2_write('\n');
+
+
+                /********************************************
+                Check "TURN LED ON"
+                ********************************************/
+
+                if(msg[0]  == 'T' &&
+                   msg[1]  == 'U' &&
+                   msg[2]  == 'R' &&
+                   msg[3]  == 'N' &&
+                   msg[4]  == ' ' &&
+                   msg[5]  == 'L' &&
+                   msg[6]  == 'E' &&
+                   msg[7]  == 'D' &&
+                   msg[8]  == ' ' &&
+                   msg[9]  == 'O' &&
+                   msg[10] == 'N')
+                {
+
+                    /****************************************
+                    TURN LED ON1
+
+                    Blink every 1 second
+                    ****************************************/
+
+                    if(msg[11] == '1')
+                    {
+                        TIM2_set_1s();
+                    }
+
+
+                    /****************************************
+                    TURN LED ON2
+
+                    Blink every 2 seconds
+                    ****************************************/
+
+                    else if(msg[11] == '2')
+                    {
+                        TIM2_set_2s();
+                    }
+                }
+
+                /* Start receiving a new message */
+                i = 0;
+            }
+        }
+    }
+}
+
+
+/************************************************************
+USART1 INITIALIZATION
+
+PA9  = USART1_TX
+PA10 = USART1_RX
+
+9600 baud @ 16 MHz
+************************************************************/
+
+void USART1_init(void)
+{
+    /* Enable GPIOA clock */
+    RCC->AHB1ENR |= 0x00000001;
+
+    /* Enable USART1 clock */
+    RCC->APB2ENR |= 0x00000010;
+
+
+    /* PA9 = USART1_TX
+       AF7
+    */
+
+    GPIOA->AFR[1] &= ~0x000000F0;
+    GPIOA->AFR[1] |=  0x00000070;
+
+    GPIOA->MODER &= ~0x000C0000;
+    GPIOA->MODER |=  0x00080000;
+
+
+    /* PA10 = USART1_RX
+       AF7
+    */
+
+    GPIOA->AFR[1] &= ~0x00000F00;
+    GPIOA->AFR[1] |=  0x00000700;
+
+    GPIOA->MODER &= ~0x00300000;
+    GPIOA->MODER |=  0x00200000;
+
+
+    /* USART1 configuration */
+
+    USART1->BRR = 0x0683;
+
+    /* TE = 1 */
+    USART1->CR1 = 0x0008;
+
+    /* RE = 1 */
+    USART1->CR1 |= 0x0004;
+
+    /* 1 Stop Bit */
+    USART1->CR2 = 0x0000;
+
+    /* No flow control */
+    USART1->CR3 = 0x0000;
+
+    /* USART Enable */
+    USART1->CR1 |= 0x2000;
+}
+
+
+/************************************************************
+USART2 INITIALIZATION
+
+PA2 = USART2_TX
+PA3 = USART2_RX
+************************************************************/
+
+void USART2_init(void)
+{
+    /* Enable GPIOA clock */
+    RCC->AHB1ENR |= 0x00000001;
+
+    /* Enable USART2 clock */
+    RCC->APB1ENR |= 0x00020000;
+
+
+    /* PA2 = USART2_TX
+       AF7
+    */
+
+    GPIOA->AFR[0] &= ~0x00000F00;
+    GPIOA->AFR[0] |=  0x00000700;
+
+    GPIOA->MODER &= ~0x00000030;
+    GPIOA->MODER |=  0x00000020;
+
+
+    /* PA3 = USART2_RX
+       AF7
+    */
+
+    GPIOA->AFR[0] &= ~0x0000F000;
+    GPIOA->AFR[0] |=  0x00007000;
+
+    GPIOA->MODER &= ~0x000000C0;
+    GPIOA->MODER |=  0x00000080;
+
+
+    /* USART2 configuration */
+
+    USART2->BRR = 0x0683;
+
+    /* TE = 1 */
+    USART2->CR1 = 0x0008;
+
+    /* RE = 1 */
+    USART2->CR1 |= 0x0004;
+
+    /* 1 Stop Bit */
+    USART2->CR2 = 0x0000;
+
+    /* No flow control */
+    USART2->CR3 = 0x0000;
+
+    /* USART Enable */
+    USART2->CR1 |= 0x2000;
+}
+
+
+/************************************************************
+LED INITIALIZATION
+
+PA5 = LD2
+************************************************************/
+
+void GPIO_LED_Init(void)
+{
+    /* Enable GPIOA clock */
+    RCC->AHB1ENR |= 0x00000001;
+
+    /* PA5 = Output */
+
+    GPIOA->MODER &= ~0x00000C00;
+    GPIOA->MODER |=  0x00000400;
+
+    /* LED OFF */
+
+    GPIOA->BSRR = 0x00200000;
+}
+
+
+/************************************************************
+TIM2 INITIALIZATION
+
+TIM2 clock = 16 MHz
+
+PSC = 15999
+
+16 MHz / 16000 = 1 kHz
+
+1 count = 1 ms
+
+NO INTERRUPTS
+POLLING METHOD
+************************************************************/
+
+void TIM2_init(void)
+{
+    /* Enable TIM2 clock */
+    RCC->APB1ENR |= 0x00000001;
+
+    /* Stop timer */
+    TIM2->CR1 = 0x00000000;
+
+    /* No timer interrupts */
+    TIM2->DIER = 0x00000000;
+
+    /* Prescaler = 15999 */
+    TIM2->PSC = 0x00003E7F;
+
+    /* Initial ARR = 999 */
+    TIM2->ARR = 0x000003E7;
+
+    /* Reset counter */
+    TIM2->CNT = 0x00000000;
+
+    /* Clear timer status */
+    TIM2->SR = 0x00000000;
+}
+
+
+/************************************************************
+SET 1 SECOND BLINK
+************************************************************/
+
+void TIM2_set_1s(void)
+{
+    /* Stop timer */
+    TIM2->CR1 = 0x00000000;
+
+    /* LED OFF */
+    GPIOA->BSRR = 0x00200000;
+
+    /* 1000 counts = 1 second */
+    TIM2->ARR = 0x000003E7;
+
+    /* Reset counter */
+    TIM2->CNT = 0x00000000;
+
+    /* Clear update flag */
+    TIM2->SR = 0x00000000;
+
+    /* Start TIM2 */
+    TIM2->CR1 = 0x00000001;
+}
+
+
+/************************************************************
+SET 2 SECOND BLINK
+************************************************************/
+
+void TIM2_set_2s(void)
+{
+    /* Stop timer */
+    TIM2->CR1 = 0x00000000;
+
+    /* LED OFF */
+    GPIOA->BSRR = 0x00200000;
+
+    /* 2000 counts = 2 seconds */
+    TIM2->ARR = 0x000007CF;
+
+    /* Reset counter */
+    TIM2->CNT = 0x00000000;
+
+    /* Clear update flag */
+    TIM2->SR = 0x00000000;
+
+    /* Start TIM2 */
+    TIM2->CR1 = 0x00000001;
+}
+
+
+/************************************************************
+TIM2 POLLING FUNCTION
+
+This replaces:
+
+TIM2_IRQHandler()
+
+We continuously check UIF.
+
+UIF = bit 0
+************************************************************/
+
+void TIM2_poll(void)
+{
+    /* Did TIM2 reach ARR? */
+
+    if(TIM2->SR & 0x00000001)
+    {
+        /* Clear update flag */
+
+        TIM2->SR &= ~0x00000001;
+
+        /* Toggle PA5 */
+
+        GPIOA->ODR ^= 0x00000020;
+    }
+}
+
+
+/************************************************************
+USART1 AVAILABLE
+
+Returns:
+1 = character received
+0 = no character
+************************************************************/
+
+int USART1_available(void)
+{
+    if(USART1->SR & 0x00000020)
+    {
+        return 1;
+    }
+
+    return 0;
+}
+
+
+/************************************************************
+USART1 READ
+
+Only call this when RXNE is already set.
+************************************************************/
+
+char USART1_read(void)
+{
+    return (USART1->DR & 0x000000FF);
+}
+
+
+/************************************************************
+USART2 WRITE
+************************************************************/
+
+void USART2_write(char ch)
+{
+    /* TXE = bit 7 */
+
+    while(!(USART2->SR & 0x00000080));
+
+    USART2->DR = ch;
+}
+
+
+/************************************************************
+USART2 SEND STRING
+************************************************************/
+
+void USART2_sendString(char *str)
+{
+    while(*str)
+    {
+        USART2_write(*str);
+
+        str++;
+    }
+}

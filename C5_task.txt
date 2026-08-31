@@ -1,0 +1,90 @@
+#include "stm32f4xx.h"  
+void TIM2_init(void)
+{
+    /* Enable TIM2 clock */
+    RCC->APB1ENR |= 0x00000001;
+
+    /* Stop timer */
+    TIM2->CR1 = 0x00000000;
+
+    /* No timer interrupts */
+    TIM2->DIER = 0x00000000;
+
+    /*
+       Assuming TIM2 clock = 16 MHz
+       PSC = 15999 -> timer tick = 1 ms
+    */
+    TIM2->PSC = 15999;
+
+    /* Initial ARR */
+    TIM2->ARR = 999;
+
+    /* Reset counter */
+    TIM2->CNT = 0;
+
+    /* Clear status */
+    TIM2->SR = 0;
+}
+
+void TIM2_delay_ms(uint32_t ms)
+{
+    /* Stop timer */
+    TIM2->CR1 = 0;
+
+    /* ARR = number of 1-ms counts - 1 */
+    TIM2->ARR = ms - 1;
+
+    /* Reset counter */
+    TIM2->CNT = 0;
+
+    /* Clear update flag */
+    TIM2->SR = 0;
+
+    /* Start timer */
+    TIM2->CR1 = 1;
+
+    /* Wait until ARR is reached */
+    while(!(TIM2->SR & 0x00000001))
+    {
+    }
+
+    /* Clear update flag */
+    TIM2->SR &= ~0x00000001;
+
+    /* Stop timer */
+    TIM2->CR1 = 0;
+}
+
+int main(void)
+{
+    /* Enable GPIOA clock */
+    RCC->AHB1ENR |= 0x00000001;
+
+    /* PA5 as output */
+    GPIOA->MODER &= ~0x00000C00;
+    GPIOA->MODER |=  0x00000400;
+
+    TIM2_init();
+
+    while(1)
+    {
+
+        for(int i = 0; i < 3; i++)
+        {
+            /* LED ON */
+            GPIOA->BSRR = 0x00000020;
+
+            /* ON for 100 ms */
+            TIM2_delay_ms(100);
+
+            /* LED OFF */
+            GPIOA->BSRR = 0x00200000;
+
+            /* OFF for 100 ms */
+            TIM2_delay_ms(100);
+        }
+
+
+        TIM2_delay_ms(1000);
+    }
+}
