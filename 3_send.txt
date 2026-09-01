@@ -1,22 +1,32 @@
 /*
 ------------------------------------------------------
 MASTER BOARD
-USART1 TRANSMITTER
+NUCLEO-F401RE
 
-PA9  -> USART1_TX
-PA10 -> USART1_RX
+PC13 -> USER PUSH BUTTON
 
-PC13 -> USER PUSH BUTTONAC
+USART1
+PA9  -> TX -> SLAVE PA10
+PA10 -> RX -> SLAVE PA9
 
-TIM2 -> Hardware Timer for button debounce
+USART2
+PA2 -> TX -> CubeIDE Serial Console
+PA3 -> RX
+
+TIM2 -> Button debounce
 ------------------------------------------------------
 */
 
 #include "stm32f4xx.h"
 
 void USART1_init(void);
+void USART2_init(void);
+
 void USART1_write(char ch);
+void USART2_write(char ch);
+
 void USART1_sendString(char *str);
+void USART2_sendString(char *str);
 
 void GPIO_Button_Init(void);
 
@@ -33,6 +43,7 @@ MAIN
 int main(void)
 {
     USART1_init();
+    USART2_init();
 
     GPIO_Button_Init();
 
@@ -42,27 +53,23 @@ int main(void)
     {
         /*
         -----------------------------------------
-        Check USER button
+        Check USER BUTTON
 
-        PC13 = 0 when button is pressed
+        PC13 = LOW when pressed
         -----------------------------------------
         */
 
         if((GPIOC->IDR & 0x00002000) == 0)
         {
             /*
-            -------------------------------------
-            20 ms hardware debounce
-            -------------------------------------
+            Hardware debounce
             */
 
             TIM2_delay_20ms();
 
 
             /*
-            -------------------------------------
             Check button again
-            -------------------------------------
             */
 
             if((GPIOC->IDR & 0x00002000) == 0)
@@ -76,31 +83,53 @@ int main(void)
 
                 /*
                 ---------------------------------
-                Odd count
+                ODD PRESS
                 ---------------------------------
                 */
 
                 if(count % 2)
                 {
+                    /*
+                    Send to SLAVE
+                    */
+
                     USART1_sendString("TURN LED ON1");
+
+
+                    /*
+                    Display on CubeIDE console
+                    */
+
+                    USART2_sendString("TURN LED ON1\r\n");
                 }
 
 
                 /*
                 ---------------------------------
-                Even count
+                EVEN PRESS
                 ---------------------------------
                 */
 
                 else
                 {
+                    /*
+                    Send to SLAVE
+                    */
+
                     USART1_sendString("TURN LED ON2");
+
+
+                    /*
+                    Display on CubeIDE console
+                    */
+
+                    USART2_sendString("TURN LED ON2\r\n");
                 }
 
 
                 /*
                 ---------------------------------
-                Wait for button release
+                Wait until button released
                 ---------------------------------
                 */
 
@@ -116,6 +145,8 @@ USART1 INITIALIZATION
 
 PA9  = USART1_TX
 PA10 = USART1_RX
+
+USART1 -> SLAVE
 ************************************************/
 
 void USART1_init(void)
@@ -129,15 +160,16 @@ void USART1_init(void)
 
     /*
     Enable USART1 clock
+
+    APB2ENR bit 4
     */
 
     RCC->APB2ENR |= 0x00000010;
 
 
     /*
-    ---------------------------------------------
     PA9 = USART1_TX
-    ---------------------------------------------
+    AF7
     */
 
     GPIOA->AFR[1] &= ~0x000000F0;
@@ -148,9 +180,8 @@ void USART1_init(void)
 
 
     /*
-    ---------------------------------------------
     PA10 = USART1_RX
-    ---------------------------------------------
+    AF7
     */
 
     GPIOA->AFR[1] &= ~0x00000F00;
@@ -161,47 +192,92 @@ void USART1_init(void)
 
 
     /*
-    ---------------------------------------------
-    USART Configuration
-    ---------------------------------------------
+    USART configuration
     */
 
-    USART1->BRR = 0x0683;       /* 9600 baud @16 MHz */
+    USART1->BRR = 0x0683;
 
-    USART1->CR1 = 0x0008;       /* TE = 1 */
+    USART1->CR1 = 0x0008;       /* TE */
 
-    USART1->CR1 |= 0x0004;      /* RE = 1 */
+    USART1->CR1 |= 0x0004;      /* RE */
 
-    USART1->CR2 = 0x0000;       /* 1 Stop Bit */
+    USART1->CR2 = 0x0000;       /* 1 stop bit */
 
-    USART1->CR3 = 0x0000;       /* No Flow Control */
+    USART1->CR3 = 0x0000;       /* No flow control */
 
-    USART1->CR1 |= 0x2000;       /* USART Enable */
+    USART1->CR1 |= 0x2000;      /* USART enable */
 }
 
 
 /************************************************
-BUTTON INITIALIZATION
+USART2 INITIALIZATION
 
-PC13 = USER BUTTON
+PA2  = USART2_TX
+PA3  = USART2_RX
+
+USART2 -> PC / CubeIDE Console
 ************************************************/
 
-void GPIO_Button_Init(void)
+void USART2_init(void)
 {
     /*
-    Enable GPIOC clock
+    GPIOA clock already enabled,
+    but enabling again is harmless.
     */
 
-    RCC->AHB1ENR |= 0x00000004;
+    RCC->AHB1ENR |= 0x00000001;
 
 
     /*
-    PC13 = Input
+    Enable USART2 clock
 
-    MODER[27:26] = 00
+    APB1ENR bit 17
     */
 
-    GPIOC->MODER &= ~0x0C000000;
+    RCC->APB1ENR |= 0x00020000;
+
+
+    /*
+    PA2 = USART2_TX
+    AF7
+    */
+
+    GPIOA->AFR[0] &= ~0x00000F00;
+    GPIOA->AFR[0] |=  0x00000700;
+
+    GPIOA->MODER &= ~0x00000030;
+    GPIOA->MODER |=  0x00000020;
+
+
+    /*
+    PA3 = USART2_RX
+    AF7
+    */
+
+    GPIOA->AFR[0] &= ~0x0000F000;
+    GPIOA->AFR[0] |=  0x00007000;
+
+    GPIOA->MODER &= ~0x000000C0;
+    GPIOA->MODER |=  0x00000080;
+
+
+    /*
+    USART2 configuration
+
+    9600 baud @ 16 MHz
+    */
+
+    USART2->BRR = 0x0683;
+
+    USART2->CR1 = 0x0008;       /* TE */
+
+    USART2->CR1 |= 0x0004;      /* RE */
+
+    USART2->CR2 = 0x0000;       /* 1 stop bit */
+
+    USART2->CR3 = 0x0000;       /* No flow control */
+
+    USART2->CR1 |= 0x2000;      /* USART enable */
 }
 
 
@@ -222,7 +298,23 @@ void USART1_write(char ch)
 
 
 /************************************************
-SEND STRING
+USART2 WRITE
+************************************************/
+
+void USART2_write(char ch)
+{
+    /*
+    TXE = bit 7
+    */
+
+    while(!(USART2->SR & 0x00000080));
+
+    USART2->DR = ch;
+}
+
+
+/************************************************
+USART1 SEND STRING
 ************************************************/
 
 void USART1_sendString(char *str)
@@ -233,6 +325,48 @@ void USART1_sendString(char *str)
 
         str++;
     }
+}
+
+
+/************************************************
+USART2 SEND STRING
+
+Used for CubeIDE Serial Console
+************************************************/
+
+void USART2_sendString(char *str)
+{
+    while(*str)
+    {
+        USART2_write(*str);
+
+        str++;
+    }
+}
+
+
+/************************************************
+BUTTON INITIALIZATION
+
+PC13 = USER BUTTON
+************************************************/
+
+void GPIO_Button_Init(void)
+{
+    /*
+    Enable GPIOC clock
+    */
+
+    RCC->AHB1ENR |= 0x00000004;
+
+
+    /*
+    PC13 = INPUT
+
+    MODER bits 27:26 = 00
+    */
+
+    GPIOC->MODER &= ~0x0C000000;
 }
 
 
@@ -258,7 +392,7 @@ void TIM2_init(void)
 
 
     /*
-    Stop TIM2
+    Stop timer
     */
 
     TIM2->CR1 = 0x00000000;
@@ -266,8 +400,6 @@ void TIM2_init(void)
 
     /*
     Prescaler = 15999
-
-    15999 = 0x3E7F
     */
 
     TIM2->PSC = 0x00003E7F;
@@ -276,25 +408,21 @@ void TIM2_init(void)
     /*
     20 ms
 
-    20 counts
-
     ARR = 19
-
-    19 = 0x0013
     */
 
     TIM2->ARR = 0x00000013;
 
 
     /*
-    Generate update event
+    Reset counter
     */
 
-    TIM2->EGR = 0x00000001;
+    TIM2->CNT = 0x00000000;
 
 
     /*
-    Clear status register
+    Clear status
     */
 
     TIM2->SR = 0x00000000;
@@ -302,9 +430,9 @@ void TIM2_init(void)
 
 
 /************************************************
-TIM2 DELAY 20 ms
+TIM2 20ms DELAY
 
-Hardware timer used for button debounce
+Hardware timer for button debounce
 ************************************************/
 
 void TIM2_delay_20ms(void)
@@ -324,7 +452,7 @@ void TIM2_delay_20ms(void)
 
 
     /*
-    Clear update flag
+    Clear flag
     */
 
     TIM2->SR = 0x00000000;
@@ -338,7 +466,7 @@ void TIM2_delay_20ms(void)
 
 
     /*
-    Wait until 20 ms is completed
+    Wait for update event
     */
 
     while(!(TIM2->SR & 0x00000001));
@@ -352,7 +480,7 @@ void TIM2_delay_20ms(void)
 
 
     /*
-    Clear update flag
+    Clear flag
     */
 
     TIM2->SR = 0x00000000;
